@@ -1,0 +1,20 @@
+name: Bare metal interrupt regression
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-unknown-elf qemu-system-misc
+      - run: riscv64-unknown-elf-gcc -march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany -msmall-data-limit=0 -ffreestanding -fno-builtin -nostdlib -O2 -Wall -Wextra -Werror -Wl,--no-relax -T src/link.ld src/start.S src/drivers.c -o firmware.elf
+      - run: |
+          timeout 20 qemu-system-riscv64 -machine virt -bios none -nographic -kernel firmware.elf > uart.log 2>&1
+          cat uart.log
+          python tests/check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interrupt-coverage
+          path: |
+            uart.log
+            coverage.json
+          if-no-files-found: error
